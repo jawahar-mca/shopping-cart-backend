@@ -1,0 +1,26 @@
+spring:
+  devtools:
+    restart:
+      enabled: false
+  jpa:
+    hibernate:
+      ddl-auto: ${JPA_DDL_AUTO:validate}
+    show-sql: false
+
+gcp:
+  bigquery:
+    enabled: ${BIGQUERY_ENABLED:true}
+
+springdoc:
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:false}
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:false}
+
+logging:
+  structured:
+    format:
+      console: logstash
+  level:
+    root: INFO
+    com.shoppingcart: INFO
