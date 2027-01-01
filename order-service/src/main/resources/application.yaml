@@ -41,6 +41,10 @@ spring:
         jwt:
           issuer-uri: https://securetoken.google.com/${FIREBASE_PROJECT_ID:shoppingcart-bf4da}
 
+services:
+  inventory:
+    url: ${INVENTORY_SERVICE_URL:http://localhost:8082}
+
 gcp:
   project-id: ${GCP_PROJECT_ID:}
   bigquery:

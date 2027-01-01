@@ -76,4 +76,15 @@ public class InventoryService {
         item.setUpdatedAt(Instant.now());
         return inventoryRepository.save(item);
     }
+
+    @Transactional
+    public void deleteByProductId(Long productId) {
+        InventoryItem item = getByProductId(productId);
+        if (item.getReservedQty() > 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Cannot delete inventory while " + item.getReservedQty() + " unit(s) are reserved for productId: " + productId);
+        }
+        inventoryRepository.delete(item);
+    }
 }

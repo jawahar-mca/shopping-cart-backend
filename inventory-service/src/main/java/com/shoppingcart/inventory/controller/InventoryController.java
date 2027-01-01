@@ -5,6 +5,7 @@ import com.shoppingcart.inventory.dto.StockUpdateRequest;
 import com.shoppingcart.inventory.model.InventoryItem;
 import com.shoppingcart.inventory.service.InventoryService;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -42,5 +43,11 @@ public class InventoryController {
     @PostMapping("/{productId}/release")
     public InventoryItem release(@PathVariable Long productId, @Valid @RequestBody QuantityRequest body) {
         return inventoryService.release(productId, body.quantity());
+    }
+
+    @DeleteMapping("/{productId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable Long productId) {
+        inventoryService.deleteByProductId(productId);
     }
 }

@@ -64,7 +64,7 @@ deploy_domain_service() {
 PRODUCT_URL="$(deploy_domain_service product-service product_schema)"
 INVENTORY_URL="$(deploy_domain_service inventory-service inventory_schema)"
 CART_URL="$(deploy_domain_service cart-service cart_schema)"
-ORDER_URL="$(deploy_domain_service order-service order_schema "GCP_PROJECT_ID=${PROJECT_ID},BIGQUERY_ENABLED=true,BIGQUERY_DATASET=${BIGQUERY_DATASET},BIGQUERY_TABLE=${BIGQUERY_TABLE}")"
+ORDER_URL="$(deploy_domain_service order-service order_schema "INVENTORY_SERVICE_URL=${INVENTORY_URL},GCP_PROJECT_ID=${PROJECT_ID},BIGQUERY_ENABLED=true,BIGQUERY_DATASET=${BIGQUERY_DATASET},BIGQUERY_TABLE=${BIGQUERY_TABLE}")"
 
 echo "==> Deploying api-gateway..."
 gcloud run deploy api-gateway \
