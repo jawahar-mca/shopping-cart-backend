@@ -8,7 +8,7 @@ substitutions:
   _FIREBASE_PROJECT_ID: shoppingcart-bf4da
   _BQ_DATASET: shopcart_analytics
   _BQ_TABLE: order_events
-  _ALLOWED_ORIGINS: http://localhost:5170 # Override in trigger substitutions with your GitHub Pages origin
+  _ALLOWED_ORIGINS: https://jawahar-mca.github.io,http://localhost:5170
 
 options:
   # Required when a Cloud Build trigger uses a user-managed service account
@@ -140,7 +140,7 @@ steps:
           --region "${_REGION}" \
           --platform managed \
           --allow-unauthenticated \
-          --set-env-vars "SPRING_PROFILES_ACTIVE=prod,FIREBASE_PROJECT_ID=${_FIREBASE_PROJECT_ID},ALLOWED_ORIGINS=${_ALLOWED_ORIGINS},PRODUCT_SERVICE_URL=$${PRODUCT_URL},INVENTORY_SERVICE_URL=$${INVENTORY_URL},CART_SERVICE_URL=$${CART_URL},ORDER_SERVICE_URL=$${ORDER_URL}" \
+          --set-env-vars "^@^SPRING_PROFILES_ACTIVE=prod@FIREBASE_PROJECT_ID=${_FIREBASE_PROJECT_ID}@ALLOWED_ORIGINS=${_ALLOWED_ORIGINS}@PRODUCT_SERVICE_URL=$${PRODUCT_URL}@INVENTORY_SERVICE_URL=$${INVENTORY_URL}@CART_SERVICE_URL=$${CART_URL}@ORDER_SERVICE_URL=$${ORDER_URL}" \
           --min-instances 0 \
           --max-instances 5 \
           --memory 512Mi \
