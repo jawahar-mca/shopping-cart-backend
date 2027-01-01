@@ -16,12 +16,18 @@ import java.util.Map;
 public class InventoryClient {
 
     private static final Logger log = LoggerFactory.getLogger(InventoryClient.class);
+    private static final String HEADER_SERVERLESS_AUTH = "X-Serverless-Authorization";
 
     private final RestClient restClient;
+    private final String inventoryBaseUrl;
+    private final CloudRunIdTokenProvider idTokenProvider;
 
     public InventoryClient(
-            @Value("${services.inventory.url:http://localhost:8082}") String inventoryBaseUrl
+            @Value("${services.inventory.url:http://localhost:8082}") String inventoryBaseUrl,
+            CloudRunIdTokenProvider idTokenProvider
     ) {
+        this.inventoryBaseUrl = inventoryBaseUrl;
+        this.idTokenProvider = idTokenProvider;
         this.restClient = RestClient.builder()
                 .baseUrl(inventoryBaseUrl)
                 .build();
@@ -29,10 +35,12 @@ public class InventoryClient {
 
     public void reserveStock(Long productId, Integer quantity) {
         try {
-            restClient.post()
+            var request = restClient.post()
                     .uri("/api/inventory/{productId}/reserve", productId)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(Map.of("quantity", quantity))
+                    .contentType(MediaType.APPLICATION_JSON);
+            idTokenProvider.getBearerToken(inventoryBaseUrl)
+                    .ifPresent(token -> request.header(HEADER_SERVERLESS_AUTH, "Bearer " + token));
+            request.body(Map.of("quantity", quantity))
                     .retrieve()
                     .toBodilessEntity();
         } catch (RestClientResponseException ex) {
@@ -54,10 +62,12 @@ public class InventoryClient {
 
     public void releaseStock(Long productId, Integer quantity) {
         try {
-            restClient.post()
+            var request = restClient.post()
                     .uri("/api/inventory/{productId}/release", productId)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(Map.of("quantity", quantity))
+                    .contentType(MediaType.APPLICATION_JSON);
+            idTokenProvider.getBearerToken(inventoryBaseUrl)
+                    .ifPresent(token -> request.header(HEADER_SERVERLESS_AUTH, "Bearer " + token));
+            request.body(Map.of("quantity", quantity))
                     .retrieve()
                     .toBodilessEntity();
         } catch (Exception ex) {

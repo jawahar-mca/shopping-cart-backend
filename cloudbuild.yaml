@@ -1,6 +1,6 @@
 substitutions:
   _REGION: us-east1
-  _AR_REPO: shopping-cart-backend # Update if your Artifact Registry Docker repo has a different name
+  _AR_REPO: shopping-cart-repo
   _CLOUDSQL_INSTANCE: shopping-cart-519104:us-east1:shoppingcart-pg
   _DB_NAME: shopping_db
   _DB_USER: shopuser
@@ -117,7 +117,7 @@ steps:
             --image "$${IMAGE_BASE}/$${service}:${SHORT_SHA}" \
             --region "${_REGION}" \
             --platform managed \
-            --allow-unauthenticated \
+            --no-allow-unauthenticated \
             --add-cloudsql-instances "${_CLOUDSQL_INSTANCE}" \
             --set-secrets "DB_PASSWORD=${_DB_SECRET}:latest" \
             --set-env-vars "$${env_vars}" \
