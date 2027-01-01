@@ -1,0 +1,160 @@
+substitutions:
+  _REGION: us-east1
+  _AR_REPO: shopping-cart-backend # Update if your Artifact Registry Docker repo has a different name
+  _CLOUDSQL_INSTANCE: shopping-cart-519104:us-east1:shoppingcart-pg
+  _DB_NAME: shopping_db
+  _DB_USER: shopuser
+  _DB_SECRET: shopcart-db-password
+  _FIREBASE_PROJECT_ID: shoppingcart-bf4da
+  _BQ_DATASET: shopcart_analytics
+  _BQ_TABLE: order_events
+  _ALLOWED_ORIGINS: http://localhost:5170 # Override in trigger substitutions with your GitHub Pages origin
+
+options:
+  # Required when a Cloud Build trigger uses a user-managed service account
+  logging: CLOUD_LOGGING_ONLY
+
+steps:
+  # 1. Build all 5 microservice Docker images
+  - id: build-product-service
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -t
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/product-service:${SHORT_SHA}
+      - product-service
+
+  - id: build-inventory-service
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -t
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/inventory-service:${SHORT_SHA}
+      - inventory-service
+
+  - id: build-cart-service
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -t
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/cart-service:${SHORT_SHA}
+      - cart-service
+
+  - id: build-order-service
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -t
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/order-service:${SHORT_SHA}
+      - order-service
+
+  - id: build-api-gateway
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -t
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/api-gateway:${SHORT_SHA}
+      - api-gateway
+
+  # 2. Push images to Artifact Registry
+  - id: push-product-service
+    name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/product-service:${SHORT_SHA}
+    waitFor: [build-product-service]
+
+  - id: push-inventory-service
+    name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/inventory-service:${SHORT_SHA}
+    waitFor: [build-inventory-service]
+
+  - id: push-cart-service
+    name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/cart-service:${SHORT_SHA}
+    waitFor: [build-cart-service]
+
+  - id: push-order-service
+    name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/order-service:${SHORT_SHA}
+    waitFor: [build-order-service]
+
+  - id: push-api-gateway
+    name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/api-gateway:${SHORT_SHA}
+    waitFor: [build-api-gateway]
+
+  # 3. Deploy domain services and API gateway to Cloud Run
+  - id: deploy-services
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -euo pipefail
+        IMAGE_BASE="${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}"
+
+        deploy_domain_service() {
+          local service="$$1"
+          local schema="$$2"
+          local extra_env="$${3:-}"
+          local db_url="jdbc:postgresql:///${_DB_NAME}?cloudSqlInstance=${_CLOUDSQL_INSTANCE}&socketFactory=com.google.cloud.sql.postgres.SocketFactory&currentSchema=$${schema}"
+          local env_vars="SPRING_PROFILES_ACTIVE=prod,DB_URL=$${db_url},DB_USERNAME=${_DB_USER},FIREBASE_PROJECT_ID=${_FIREBASE_PROJECT_ID}"
+          if [[ -n "$${extra_env}" ]]; then
+            env_vars="$${env_vars},$${extra_env}"
+          fi
+
+          gcloud run deploy "$${service}" \
+            --image "$${IMAGE_BASE}/$${service}:${SHORT_SHA}" \
+            --region "${_REGION}" \
+            --platform managed \
+            --allow-unauthenticated \
+            --add-cloudsql-instances "${_CLOUDSQL_INSTANCE}" \
+            --set-secrets "DB_PASSWORD=${_DB_SECRET}:latest" \
+            --set-env-vars "$${env_vars}" \
+            --min-instances 0 \
+            --max-instances 5 \
+            --memory 512Mi \
+            --cpu 1 \
+            --quiet
+
+          gcloud run services describe "$${service}" --region "${_REGION}" --format="value(status.url)"
+        }
+
+        PRODUCT_URL="$$(deploy_domain_service product-service product_schema)"
+        INVENTORY_URL="$$(deploy_domain_service inventory-service inventory_schema)"
+        CART_URL="$$(deploy_domain_service cart-service cart_schema)"
+        ORDER_URL="$$(deploy_domain_service order-service order_schema "INVENTORY_SERVICE_URL=$${INVENTORY_URL},GCP_PROJECT_ID=${PROJECT_ID},BIGQUERY_ENABLED=true,BIGQUERY_DATASET=${_BQ_DATASET},BIGQUERY_TABLE=${_BQ_TABLE}")"
+
+        gcloud run deploy api-gateway \
+          --image "$${IMAGE_BASE}/api-gateway:${SHORT_SHA}" \
+          --region "${_REGION}" \
+          --platform managed \
+          --allow-unauthenticated \
+          --set-env-vars "SPRING_PROFILES_ACTIVE=prod,FIREBASE_PROJECT_ID=${_FIREBASE_PROJECT_ID},ALLOWED_ORIGINS=${_ALLOWED_ORIGINS},PRODUCT_SERVICE_URL=$${PRODUCT_URL},INVENTORY_SERVICE_URL=$${INVENTORY_URL},CART_SERVICE_URL=$${CART_URL},ORDER_SERVICE_URL=$${ORDER_URL}" \
+          --min-instances 0 \
+          --max-instances 5 \
+          --memory 512Mi \
+          --cpu 1 \
+          --quiet
+    waitFor:
+      - push-product-service
+      - push-inventory-service
+      - push-cart-service
+      - push-order-service
+      - push-api-gateway
+
+images:
+  - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/product-service:${SHORT_SHA}
+  - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/inventory-service:${SHORT_SHA}
+  - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/cart-service:${SHORT_SHA}
+  - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/order-service:${SHORT_SHA}
+  - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/api-gateway:${SHORT_SHA}
