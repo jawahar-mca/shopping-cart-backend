@@ -15,9 +15,10 @@ options:
   logging: CLOUD_LOGGING_ONLY
 
 steps:
-  # 1. Build all 5 microservice Docker images
+  # 1. Build Docker images in 2 parallel waves (3 + 2) to stay fast on the default machine
   - id: build-product-service
     name: gcr.io/cloud-builders/docker
+    waitFor: ['-']
     args:
       - build
       - -t
@@ -26,6 +27,7 @@ steps:
 
   - id: build-inventory-service
     name: gcr.io/cloud-builders/docker
+    waitFor: ['-']
     args:
       - build
       - -t
@@ -34,6 +36,7 @@ steps:
 
   - id: build-cart-service
     name: gcr.io/cloud-builders/docker
+    waitFor: ['-']
     args:
       - build
       - -t
@@ -42,6 +45,10 @@ steps:
 
   - id: build-order-service
     name: gcr.io/cloud-builders/docker
+    waitFor:
+      - build-product-service
+      - build-inventory-service
+      - build-cart-service
     args:
       - build
       - -t
@@ -50,13 +57,17 @@ steps:
 
   - id: build-api-gateway
     name: gcr.io/cloud-builders/docker
+    waitFor:
+      - build-product-service
+      - build-inventory-service
+      - build-cart-service
     args:
       - build
       - -t
       - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/api-gateway:${SHORT_SHA}
       - api-gateway
 
-  # 2. Push images to Artifact Registry
+  # 2. Push images to Artifact Registry in parallel as soon as each build finishes
   - id: push-product-service
     name: gcr.io/cloud-builders/docker
     args:
@@ -92,7 +103,7 @@ steps:
       - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/api-gateway:${SHORT_SHA}
     waitFor: [build-api-gateway]
 
-  # 3. Deploy domain services and API gateway to Cloud Run
+  # 3. Deploy independent domain services in parallel, then order-service, then api-gateway
   - id: deploy-services
     name: gcr.io/google.com/cloudsdktool/cloud-sdk
     entrypoint: bash
@@ -130,9 +141,20 @@ steps:
           gcloud run services describe "$${service}" --region "${_REGION}" --format="value(status.url)"
         }
 
-        PRODUCT_URL="$$(deploy_domain_service product-service product_schema)"
-        INVENTORY_URL="$$(deploy_domain_service inventory-service inventory_schema)"
-        CART_URL="$$(deploy_domain_service cart-service cart_schema)"
+        deploy_domain_service product-service product_schema > /tmp/product_url &
+        PID_PRODUCT=$$!
+        deploy_domain_service inventory-service inventory_schema > /tmp/inventory_url &
+        PID_INVENTORY=$$!
+        deploy_domain_service cart-service cart_schema > /tmp/cart_url &
+        PID_CART=$$!
+
+        wait "$$PID_PRODUCT"
+        wait "$$PID_INVENTORY"
+        wait "$$PID_CART"
+
+        PRODUCT_URL="$$(cat /tmp/product_url)"
+        INVENTORY_URL="$$(cat /tmp/inventory_url)"
+        CART_URL="$$(cat /tmp/cart_url)"
         ORDER_URL="$$(deploy_domain_service order-service order_schema "INVENTORY_SERVICE_URL=$${INVENTORY_URL},GCP_PROJECT_ID=${PROJECT_ID},BIGQUERY_ENABLED=true,BIGQUERY_DATASET=${_BQ_DATASET},BIGQUERY_TABLE=${_BQ_TABLE}")"
 
         gcloud run deploy api-gateway \
