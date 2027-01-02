@@ -84,9 +84,12 @@ public class CloudRunIdTokenFilter implements GlobalFilter, Ordered {
             return Mono.just(cached.token());
         }
 
-        String encodedAudience = URLEncoder.encode(audience, StandardCharsets.UTF_8);
+        URI metadataUri = URI.create(
+                METADATA_HOST + METADATA_PATH + "?audience="
+                        + URLEncoder.encode(audience, StandardCharsets.UTF_8)
+        );
         return metadataClient.get()
-                .uri(METADATA_PATH + "?audience=" + encodedAudience)
+                .uri(metadataUri)
                 .header("Metadata-Flavor", "Google")
                 .retrieve()
                 .bodyToMono(String.class)
